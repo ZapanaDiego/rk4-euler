@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Euler explícito · La caída de Gwen Stacy</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#eef0ed;color:#172022;font:16px/1.5 system-ui,sans-serif}
+main{max-width:1160px;margin:auto;padding:clamp(12px,3vw,32px)}
+h1,p{margin:.4rem 0} h1{font:clamp(2rem,5vw,3.6rem) Georgia,serif}
+nav{display:flex;gap:.55rem;flex-wrap:wrap;align-items:center;margin:1rem 0}
+button,select{font:inherit;padding:.55rem .75rem;background:white;color:#15262b;border:1px solid #8b999c;border-radius:.45rem}
+button{cursor:pointer}button:disabled{opacity:.45;cursor:default}
+#play{background:#172878;color:white}
+.stage{background:#080d17;color:#f4f7ff;border-radius:.8rem;padding:clamp(14px,3vw,32px);min-width:0}
+.stage h2{font:1.2rem system-ui;margin:0;color:#c7d6ed}
+.board{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:1rem}
+#plot{width:100%;display:block}
+.formula{font:clamp(1.35rem,3.1vw,2.5rem)/1.45 Georgia,serif;text-align:center;min-height:5.6em;display:grid;align-content:center}
+#expression{display:flex;justify-content:center;flex-wrap:wrap;gap:.10em .09em}
+.token{display:inline-block}.value{color:#9de8aa}.step-size{color:#ffe09a}.slope{color:#81dbff}
+#previous{font-size:.56em;color:#b1bed1;margin-bottom:1em}
+#note{border-top:1px solid #344258;padding-top:.8rem;min-height:4rem}
+#counter{color:#465759}details{padding:1rem;background:#fff;border-radius:.6rem}
+@media(max-width:760px){.board{grid-template-columns:1fr}#plot{max-height:260px}.formula{min-height:4em}}
+.answers dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:.8rem}.answers dl div{padding:1rem;background:white;border-radius:.6rem}.answers dd{margin:0;color:#172878;font:1.55rem Georgia,serif}
+.site-nav{display:flex;flex-wrap:wrap;align-items:center;gap:.45rem;margin:0 0 1.25rem;padding:0 0 .85rem;border-bottom:1px solid #aab9b6;font:600 .9rem/1.35 system-ui,sans-serif}
+.site-nav a{display:block;padding:.55rem .75rem;border-radius:.45rem;color:#122891;text-decoration:none}
+.site-nav a:hover{background:#e0e6f6;text-decoration:underline}
+.site-nav a[aria-current="page"]{background:#122891;color:#fff}
+.site-nav a:focus-visible{outline:2px solid #122891;outline-offset:2px}
+</style>
+<main>
+<nav class="site-nav" aria-label="Navegación del sitio">
+  <a href="./index.html">Inicio</a>
+  <a href="./rk4-desde-cero.html">RK4 desde cero</a>
+  <a href="./rk4.html">Caída con RK4</a>
+  <a href="./euler-caida.html" aria-current="page">Caída con Euler</a>
+</nav>
+
+<header><h1>La caída con Euler explícito</h1><p>Desde el reposo hasta la primera detención. Cada paso de 1 ms usa la pendiente al comienzo del intervalo.</p></header>
+<nav aria-label="Controles de la lección">
+<label>Capítulo <select id="chapter"></select></label>
+<button id="back">← Anterior</button><button id="play">Reproducir</button><button id="next">Siguiente →</button>
+<button id="restart">Reiniciar</button><span id="counter"></span>
+</nav>
+<section class="stage">
+<h2 id="heading"></h2>
+<div class="board">
+<div class="formula"><div id="previous" aria-hidden="true"></div><div id="expression" aria-live="polite"></div></div>
+<svg id="plot" viewBox="0 0 470 300" role="img" aria-label="Gráfica de la operación actual">
+<defs><pattern id="grid" width="35" height="30" patternUnits="userSpaceOnUse"><path d="M35 0H0V30" fill="none" stroke="#233148"/></pattern></defs>
+<rect width="470" height="300" fill="url(#grid)"/><g id="drawing"></g>
+</svg>
+</div>
+<p id="note"></p>
+</section>
+<section class="answers"><h2>Resultados con Euler · h = 1 ms</h2><dl><div><dt>Tensado desde la suelta</dt><dd>3,076085 s</dd></div><div><dt>Velocidad descendente al tensarse</dt><dd>24,869960 m/s</dd></div><div><dt>Frenado hasta el primer cero</dt><dd>25,24258 ms</dd></div><div><dt>Elongación máxima</dt><dd>0,420074 m</dd></div><div><dt>Altura del torso</dt><dd>1,179926 m</dd></div><div><dt>Tensión máxima</dt><dd>82,200 kN</dd></div><div><dt>Aceleración máxima hacia arriba</dt><dd>166,583 g</dd></div><div><dt>Energía elástica máxima</dt><dd>17,265 kJ</dd></div><div><dt>Potencia máxima durante el frenado</dt><dd>1,02602 MW</dd></div></dl><p>Las curvas y los eventos provienen de la corrida de Euler del simulador del proyecto. Las animaciones amplían los intervalos para mostrar sus cambios.</p></section>
+</main>
+<script>
+const slides = [];
+function chapter(title){ slides.push({title, frames:[]}); }
+function frame(formula,note,view){ slides.at(-1).frames.push({formula,note,view}); }
+
+chapter("El problema físico");
+frame("y₀ = 0 m · v₀ = 0 m/s","El torso parte del reposo a 43,60 m del suelo. Medimos y como distancia hacia abajo.",0);
+frame("y = 42,00 m","Tras recorrer 42 m, la seda se tensa. En ese instante quedan 1,60 m hasta el suelo.",0);
+frame("h = 1 ms = 0,001 s","Usaremos intervalos de un milisegundo para calcular la caída y el frenado.",1);
+chapter("Del peso a las pendientes");
+frame("m·a = m·g − ½ρCᴅA·v²","El peso apunta hacia abajo. Durante la caída el arrastre apunta hacia arriba.",0);
+frame("c = ½ × 1,20 × 0,60 = 0,36 kg/m","Calculamos el coeficiente de arrastre con la densidad del aire y el área efectiva.",0);
+frame("c/m = 0,36 / 50 = 0,0072 m⁻¹","Dividimos entre los 50 kg del cuerpo modelado para obtener la ecuación de aceleración.",0);
+frame("v = lim[Δt→0] Δy / Δt", "Dividimos la distancia recorrida por el tiempo transcurrido. Al acortar el intervalo, el cociente se acerca a la velocidad instantánea.",0);
+frame("y′ = v","La derivada de la distancia respecto al tiempo es la velocidad. Indica cuánto cambia la distancia por segundo.",0);
+frame("v′ = 9,81 − 0,0072v²","La derivada de la velocidad es la aceleración. El arrastre aumenta conforme crece la velocidad.",0);
+frame("Yₙ₊₁ = Yₙ + h·f(Yₙ)","Euler prolonga la pendiente del estado inicial durante h. El estado Y reúne distancia y velocidad.",1);
+chapter("Primer milisegundo de caída");
+frame("y₁ = y₀ + h·v₀","Para calcular la posición se usa la velocidad que ya conocemos al comenzar el intervalo.",1);
+frame("y₁ = 0 + 0,001 × 0","Sustituimos la distancia inicial, el paso y la velocidad inicial.",1);
+frame("y₁ = 0 m","Euler mantiene la posición durante este primer paso porque la pendiente inicial de posición es cero.",1);
+frame("a₀ = 9,81 − 0,0072 × 0² = 9,81 m/s²","Al soltar el torso la velocidad es cero, así que el arrastre también es cero.",1);
+frame("v₁ = 0 + 0,001 × 9,81","La aceleración inicial sí cambia la velocidad durante el paso.",1);
+frame("v₁ = 0,009810 m/s","Esta velocidad se guarda junto con la distancia para iniciar el siguiente paso.",1);
+frame("y₂ = 0 + 0,001 × 0,009810","Ahora Euler parte de una velocidad distinta de cero.",1);
+frame("y₂ = 0,000009810 m","Entre 1 y 2 ms aparece el primer desplazamiento de la malla.",1);
+frame("v₂ ≈ 0,019620 m/s","Para actualizar la velocidad se vuelve a evaluar el arrastre con v₁. Las dos actualizaciones usan el estado anterior.",1);
+chapter("Cuándo se tensa la seda");
+frame("y(t) = 42 m","Repetimos el paso hasta que dos muestras encierren el cruce con los 42 m.",2);
+frame("3,076 s < tₜ < 3,077 s","La distancia todavía es menor que 42 m en el primer extremo y ya la supera en el segundo.",2);
+frame("y(tₜ) − 42 = 0","El simulador ajusta un tramo cúbico de Hermite usando posiciones y velocidades en ambos extremos y busca el cero dentro del intervalo.",2);
+frame("tₜ ≈ 3,076085 s","Este reloj mide el tiempo desde que comienza la caída.",2);
+frame("vₜ ≈ 24,869960 m/s","Leemos la velocidad de la corrida de Euler en el cruce. Esta velocidad inicia el frenado.",2);
+chapter("Calibración y primera actualización del frenado");
+frame("½kx² = ½mv² + mgx","La calibración usa el balance de energía del modelo continuo en la primera detención.",3);
+frame("k = m(v² + 2gx) / x²","Multiplicamos por dos y dividimos por el cuadrado del estiramiento.",3);
+frame("k ≈ 195678,992 N/m","La calibración usa 0,40 m de elongación y 24,866137 m/s de la referencia analítica. Euler usa esta rigidez fija.",3);
+frame("τ = 0 · x₀ = 0","Reiniciamos el reloj al tensarse. Ahora x mide únicamente cuánto se estira la seda.",3);
+frame("x′ = v · v′ = g − (k/m)x","Durante el frenado, el modelo usa el peso hacia abajo y la tensión kx hacia arriba.",3);
+frame("k/m ≈ 3 913,58 s⁻²","Dividimos la rigidez entre 50 kg para convertir el término de tensión en aceleración.",3);
+frame("x₁ = 0 + 0,001 × 24,869960","La elongación aumenta durante el primer paso porque el torso ya se mueve.",3);
+frame("x₁ ≈ 0,024870 m","La seda gana unos 2,49 cm de elongación en el primer milisegundo.",3);
+frame("a₀ = 9,81 − 3 913,58 × 0 = 9,81 m/s²","En el comienzo del paso todavía vale x = 0. Euler usa ese valor para evaluar la tensión.",3);
+frame("v₁ = 24,869960 + 0,001 × 9,81","Multiplicamos la aceleración inicial por el paso y la sumamos a la velocidad.",3);
+frame("v₁ ≈ 24,879770 m/s","El primer paso aumenta ligeramente la velocidad. En el siguiente cálculo entra la tensión de la seda estirada.",3);
+frame("a₁ ≈ 9,81 − 3 913,58 × 0,024870 ≈ −87,52 m/s²","La tensión supera al peso. El signo negativo representa aceleración hacia arriba, porque el eje de integración apunta hacia abajo.",3);
+frame("v₂ ≈ 24,792249 m/s","Aplicamos v₂ = v₁ + h·a₁. La velocidad hacia abajo comienza a disminuir en la malla.",3);
+chapter("Primera detención");
+frame("v(25 ms) > 0 · v(26 ms) < 0","La velocidad cambia de signo entre estas muestras del reloj de frenado.",4);
+frame("v(τ) = 0","Usamos un tramo cúbico de Hermite con velocidad y aceleración en los extremos y buscamos el primer cero.",4);
+frame("τ ≈ 25,24258 ms","Esta es la duración del frenado hasta la primera detención.",4);
+frame("xₘₐₓ ≈ 0,420074 m","Leemos la elongación en ese mismo instante. El torso pasa de bajar a subir y la seda alcanza su máxima longitud.",4);
+frame("z = 43,60 − 42,00 − 0,420074 ≈ 1,179926 m","Restamos la caída y el estiramiento de la altura inicial para obtener la altura del torso.",4);
+chapter("Fuerza, aceleración, energía y potencia");
+frame("F = kx ≈ 195679,0 × 0,420074","En la máxima elongación la tensión también alcanza su máximo.",5);
+frame("Fₘₐₓ ≈ 82,200 kN","Convertimos de newtons a kilonewtons dividiendo por mil.",5);
+frame("a↑ = F/m − g ≈ 82199,6/50 − 9,81","La tensión acelera hacia arriba y el peso hacia abajo.",5);
+frame("a↑ expresada en g ≈ 166,583 g","Dividimos la aceleración neta por 9,81 m/s² para expresarla en unidades de gravedad.",5);
+frame("E = ½kx² ≈ ½ × 195679,0 × 0,420074²","La energía elástica depende del cuadrado de la elongación.",5);
+frame("E ≈ 17,265 kJ","Dividimos los julios entre mil. Es energía almacenada en la seda según la corrida numérica.",5);
+frame("P = kx·v","Multiplicamos la tensión por la velocidad en cada instante. La potencia es cero tanto al tensarse como al detenerse.",6);
+frame("P ≈ 57492,9 × 17,84603","Sustituimos la tensión y la velocidad del máximo localizado dentro del frenado.",6);
+frame("Pₘₐₓ ≈ 1,02602 MW","El pico ocurre a los 12,840 ms desde el tensado, mientras el torso todavía baja.",6);
+chapter("Qué cambia al reducir el paso");
+frame("x de Euler ≈ 0,420074 m","Este valor corresponde a la corrida de 1 ms.",7);
+frame("x de referencia = 0,400000 m","La solución analítica usa la misma rigidez. Este valor coincide con la elongación de calibración.",7);
+frame("Error ≈ 0,420074 − 0,400000 = 0,020074 m","Euler sobreestima el estiramiento unos dos centímetros. La diferencia proviene de la aproximación numérica.",7);
+frame("0,020074 / 0,400000 × 100 ≈ 5,02 %","Expresamos el error respecto a la referencia. Al reducir h, el valor se acerca al resultado analítico.",7);
+
+const $=id=>document.getElementById(id);
+const sequence=slides.flatMap(({title,frames},group)=>frames.map(f=>({...f,title,group})));
+slides.forEach(({title},i)=>$('chapter').add(new Option(title,i)));
+const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+let index=0,timer=null,raf=0,previousView=-1;
+const perfiles = [[[0.0,0.0],[0.035000000000000024,0.34334051796619697],[0.07000000000000005,0.6866224782578483],[0.10500000000000008,1.029786514564188],[0.1400000000000001,1.3727733417047858],[0.17500000000000013,1.7155237965607109],[0.21000000000000016,2.0579788788269915],[0.2450000000000002,2.40007979152683],[0.2800000000000002,2.7417679812286253],[0.3150000000000002,3.082985177907615],[0.35000000000000026,3.4236734343948143],[0.3850000000000003,3.7637751653569933],[0.4200000000000003,4.103233185752539],[0.45500000000000035,4.441990748709441],[0.4900000000000004,4.779991582772957],[0.5250000000000004,5.117179928472129],[0.5600000000000004,5.453500574156003],[0.5950000000000004,5.788898891052089],[0.6300000000000004,6.123320867501558],[0.6650000000000005,6.456713142327624],[0.7000000000000005,6.789023037295595],[0.7350000000000005,7.120198588625267],[0.7700000000000006,7.450188577518488],[0.8050000000000006,7.778942559667104],[0.8400000000000006,8.10641089370873],[0.8750000000000007,8.432544768600268],[0.9100000000000007,8.757296229881518],[0.9450000000000007,9.080618204803644],[0.9800000000000008,9.402464526299847],[1.014999999999999,9.722789955778005],[1.0499999999999952,10.041550204717735],[1.0849999999999913,10.358701955056578],[1.1199999999999875,10.674202878352931],[1.1549999999999836,10.988011653715423],[1.1899999999999797,11.300087984491299],[1.2249999999999759,11.61039261370857],[1.259999999999972,11.918887338269291],[1.2949999999999682,12.225535021893629],[1.3299999999999643,12.530299606816733],[1.3649999999999605,12.83314612424271],[1.3999999999999566,13.13404070356227],[1.4349999999999528,13.432950580342768],[1.469999999999949,13.729844103101318],[1.504999999999945,14.024690738874002],[1.5399999999999412,14.31746107759573],[1.5749999999999373,14.608126835307557],[1.6099999999999335,14.896660856209715],[1.6449999999999296,15.183037113580603],[1.6799999999999258,15.46723070958331],[1.714999999999922,15.749217873982989],[1.749999999999918,16.028975961799627],[1.7849999999999142,16.30648344992222],[1.8199999999999104,16.58171993271152],[1.8549999999999065,16.854666116619594],[1.8899999999999026,17.125303813855638],[1.9249999999998988,17.393615935128143],[1.959999999999895,17.659586481494784],[1.994999999999891,17.923200535351693],[2.0299999999998875,18.184444250594503],[2.0649999999998836,18.4433048419846],[2.0999999999998797,18.699770573753717],[2.134999999999876,18.953830747481],[2.169999999999872,19.205475689276597],[2.204999999999868,19.454696736306254],[2.2399999999998643,19.70148622269134],[2.2749999999998605,19.945837464818972],[2.3099999999998566,20.187744746096474],[2.3449999999998528,20.427203301184985],[2.379999999999849,20.664209299745988],[2.414999999999845,20.898759829735056],[2.449999999999841,21.1308528802763],[2.4849999999998373,21.36048732415084],[2.5199999999998335,21.587662899932077],[2.5549999999998296,21.812380193800273],[2.5899999999998258,22.034640621068082],[2.624999999999822,22.25444640744839],[2.659999999999818,22.471800570094917],[2.694999999999814,22.686706898445756],[2.7299999999998104,22.899169934898833],[2.7649999999998065,23.109194955347906],[2.7999999999998026,23.31678794960688],[2.834999999999799,23.52195560174908],[2.869999999999795,23.724705270388053],[2.904999999999791,23.92504496892465],[2.9399999999997872,24.122983345785286],[2.9749999999997834,24.31852966467452],[3.0099999999997795,24.5116937848648],[3.0449999999997757,24.702486141545172],[3.07608548435138,24.869959750114308]],[[0.0,24.869959750114308,0.0,0.0],[0.9999999999998899,24.87976975011431,4.8665286483039285,0.12107811225213676],[1.9999999999997797,24.792249177148232,9.73497690751674,0.24135197322493895],[3.0000000000001137,24.6073596389979,14.586299229255793,0.3589303109363352],[4.0000000000000036,24.325443654412783,19.4014425525879,0.4719486976273034],[4.999999999999893,23.947224803361024,24.161420840303407,0.5785989764313577],[5.999999999999783,23.473806386554955,28.84738964459129,0.6771580392746462],[7.000000000000117,22.906668593663127,33.440720410411465,0.7660154999746418],[8.000000000000007,22.247664185454898,37.92307422474577,0.8436998202322242],[8.999999999999897,21.499012700959984,42.276474720935305,0.9089024669772019],[9.999999999999787,20.663293206541276,46.48337984948064,0.960499707060851],[11.00000000000012,19.743435609551664,50.52675222998781,0.9975716792125352],[12.00000000000001,18.742710564951906,54.390127803379535,1.019418423009486],[12.839504297360804,17.846028081536303,57.49291567257045,1.026020187582091],[12.9999999999999,17.664718008884314,58.05768250904358,1.02557258977159],[13.99999999999979,16.51337435870344,61.51429671824231,1.0158086101206978],[15.000000000000124,15.292898424338595,64.74561716283726,0.9901481466923839],[16.000000000000014,14.00779608108185,67.73811610716321,0.9488617173457882],[16.999999999999904,12.662843758938585,70.47914752068895,0.8924664333176681],[17.999999999999794,11.263070808524805,72.95700001989086,0.8217198572015764],[19.000000000000128,9.813740808126989,75.16094635950282,0.7376100464656964],[20.000000000000018,8.320331880936932,77.08128926595082,0.6413419085032124],[20.999999999999908,6.788516095617915,78.70940341928353,0.53432005198829],[21.999999999999797,5.224138027232244,80.03777340422673,0.4181283756560184],[23.00000000000013,3.633192559147709,81.06002746606143,0.29450668863400326],[24.00000000000002,2.02180200982648,81.77096692280163,0.16532470526997498],[24.99999999999991,0.39619267137044734,82.16659110156509,0.0325538012259323],[25.242581258774432,3.1399579117352694e-15,82.19964447469674,2.5810342401015037e-16],[25.9999999999998,-1.2373291506608546,82.24411768403023,-0.10176304428083251],[27.000000000000135,-2.8724015043414592,82.00199836338899,-0.23554266345800443],[28.000000000000025,-4.50263147160924,81.43992973317158,-0.3666939906622234],[28.999999999999915,-6.121620066272671,80.55885934666881,-0.49315072989260555],[29.999999999999805,-7.722987253206047,79.36098690433762,-0.6129038902640515],[31.00000000000014,-9.3003969912928,77.84976054547548,-0.7240336787500051],[31.55322657346815,-10.161317980582927,76.88434581306288,-0.7812462855356316]]];
+function graph(view, progress){
+  const [caida, frenadoCompleto] = perfiles;
+  const detencion = 25.242581258774353;
+  const frenado = frenadoCompleto.filter(([t]) => t <= detencion + 1e-9);
+  const line = (x1,y1,x2,y2,color,dash='') =>
+    `<path d="M${x1} ${y1}L${x2} ${y2}" stroke="${color}" stroke-width="2" stroke-dasharray="${dash}" fill="none"/>`;
+  const label = (x,y,value) => `<text x="${x}" y="${y}" fill="#deebff" font-size="14">${value}</text>`;
+  const point = (x,y) => `<circle cx="${x}" cy="${y}" r="5" fill="#ffe09a"/>`;
+  let markup = '';
+  if(view===0){
+    const y = 67+164*progress;
+    markup = line(56,255,430,255,'#9cb2d0')+label(285,278,'Suelo · 0 m')+
+      line(140,67,140,231,'#81dbff','4 5')+label(160,65,'Suelta · 43,60 m')+
+      label(160,231,'Tensado · 1,60 m sobre el suelo')+point(140,y);
+  }else if(view===7){
+    markup = label(60,54,'Elongación máxima')+
+      line(60,109,60+330*progress,109,'#ffe09a')+
+      line(60,180,60+314.23*progress,180,'#81dbff')+
+      label(60,94,'Euler · 0,420074 m')+label(60,165,'Referencia · 0,400000 m')+
+      label(60,229,'Diferencia · 0,020074 m');
+  }else{
+    const chart = {
+      1:{data:[[0,0],[1,.00981],[2,.0196199993]], maxX:2,maxY:.02,x:'t (ms)',y:'v (m/s)'},
+      2:{data:caida,maxX:3.08,maxY:26,x:'t (s)',y:'v (m/s)'},
+      3:{data:frenado.filter(([t])=>t<=2.00001),maxX:2,maxY:25,x:'τ (ms)',y:'v (m/s)'},
+      4:{data:frenado,maxX:26,maxY:26,x:'τ (ms)',y:'v (m/s)'},
+      5:{data:frenado.map(([t,,f])=>[t,f]),maxX:26,maxY:85,x:'τ (ms)',y:'Tensión (kN)'},
+      6:{data:frenado.map(([t,,,w])=>[t,w]),maxX:26,maxY:1.1,x:'τ (ms)',y:'Potencia (MW)'}
+    }[view];
+    const X=t=>56+365*t/chart.maxX;
+    const Y=v=>232-171*v/chart.maxY;
+    const path=chart.data.map(([t,v],i)=>`${i?'L':'M'}${X(t)} ${Y(v)}`).join(' ');
+    markup=label(56,28,chart.y)+label(370,280,chart.x)+
+      line(56,232,421,232,'#9cb2d0')+line(56,232,56,61,'#9cb2d0')+
+      label(34,66,chart.maxY)+label(39,251,'0')+label(390,251,String(chart.maxX).replace('.',','))+
+      `<path d="${path}" stroke="#81dbff" stroke-width="3" fill="none" pathLength="1" stroke-dasharray="1" stroke-dashoffset="${1-progress}"/>`;
+    const active = chart.data[Math.floor(progress*(chart.data.length-1))];
+    markup+=point(X(active[0]),Y(active[1]));
+    if(view===1 || view===3){
+      markup+=chart.data.map(([t,v])=> point(X(t),Y(v))).join('');
+      markup+=label(95,280,'Cada punto es una actualización de Euler');
+    }
+    if(view===4 || view===5) markup+=line(X(detencion),61,X(detencion),232,'#ffe09a','4 5');
+  }
+  $('drawing').innerHTML=markup;
+}
+// Los operandos conservan su posición de partida antes de converger.
+const fusiones = [
+  {desde:'0,001 × 9,81', hasta:'0,009810', operandos:['0,001','9,81']},
+  {desde:'0,001 × 0,009810', hasta:'0,000009810', operandos:['0,001','0,009810']}
+];
+function transform(formula, showPrevious){
+  const container=$('expression');
+  const old=Array.from(container.children).map(el=>({text:el.textContent,rect:el.getBoundingClientRect()}));
+  $('previous').textContent=showPrevious ? (sequence[index-1]?.group===sequence[index].group ? sequence[index-1].formula : '') : '';
+  const origin=container.getBoundingClientRect();
+  container.replaceChildren();
+  const words = formula.match(/\d+(?:,\d+)?|[a-zA-ZΔ][′̄₀₁₂₃₄]?|[^\s]/gu);
+  for(const word of words){
+    const el=document.createElement('span');
+    el.className='token '+(/^k/.test(word)?'slope':/^h/.test(word)?'step-size':/\d/.test(word)?'value':'');
+    el.textContent=word;
+    container.append(el);
+  }
+  if(reduce.matches) return;
+  const fuente = sequence[index-1]?.formula ?? '';
+  const fusion = showPrevious && formula !== fuente && fusiones.find(item =>
+    fuente.includes(item.desde) && formula.includes(item.hasta) &&
+    item.operandos.every(number => old.some(token => token.text === number))
+  );
+  const destino = fusion && Array.from(container.children).find(el=>el.textContent===fusion.hasta);
+  if(destino){
+    const target=destino.getBoundingClientRect();
+    for(const token of old.filter(item=>fusion.operandos.includes(item.text))){
+      const ghost=document.createElement('span');
+      ghost.className='token value';
+      ghost.textContent=token.text;
+      ghost.setAttribute('aria-hidden','true');
+      Object.assign(ghost.style,{position:'fixed',left:token.rect.x+'px',top:token.rect.y+'px',font:getComputedStyle(destino).font,pointerEvents:'none',zIndex:2});
+      document.body.append(ghost);
+      const dx=target.x-token.rect.x,dy=target.y-token.rect.y;
+      ghost.animate([{transform:'translate(0,0)',opacity:1},{transform:`translate(${dx}px,${dy}px) scale(.35)`,opacity:0}],{duration:580,easing:'ease-in'}).onfinish=()=>ghost.remove();
+    }
+    destino.animate([{opacity:0,transform:'scale(.7)'},{opacity:1,transform:'scale(1)'}],{delay:480,duration:280,fill:'backwards'});
+  }
+  for(const el of container.children){
+    if(el===destino) continue;
+    const match=old.findIndex(t=>t.text===el.textContent);
+    const from=match>=0?old.splice(match,1)[0].rect:null;
+    const to=el.getBoundingClientRect();
+    el.animate(from?
+      [{transform:`translate(${from.x-to.x}px,${from.y-to.y}px)`},{transform:'none'}]:
+      [{transform:`translate(${origin.x+origin.width/2-to.x-to.width/2}px,12px) scale(.58)`,opacity:0},{transform:'none',opacity:1}],
+      {duration:650,easing:'cubic-bezier(.2,.8,.2,1)'});
+  }
+}
+function render(showPrevious=true){
+  const current=sequence[index];
+  $('heading').textContent=current.title;
+  $('note').textContent=current.note;
+  $('chapter').value=current.group;
+  $('counter').textContent=`Paso ${index+1} de ${sequence.length}`;
+  $('back').disabled=index===0;
+  $('next').disabled=index===sequence.length-1;
+  transform(current.formula,showPrevious);
+  const mode=current.view;
+  if(mode===previousView) return;
+  previousView=mode;
+  cancelAnimationFrame(raf);
+  if(reduce.matches){graph(current.view,1);return;}
+  const start=performance.now();
+  function draw(now){
+    const t=Math.min(1,(now-start)/900);
+    const progress=1-(1-t)**3;
+    graph(current.view,progress);
+    if(t<1)raf=requestAnimationFrame(draw);
+  }
+  raf=requestAnimationFrame(draw);
+}
+function pause(){clearTimeout(timer);timer=null;$('play').textContent='Reproducir';}
+function schedule(){
+  if(index===sequence.length-1){pause();return;}
+  timer=setTimeout(()=>{index++;render();schedule();},Math.max(3700,sequence[index].note.length*36));
+}
+function move(delta){pause();index=Math.max(0,Math.min(sequence.length-1,index+delta));render();}
+$('next').onclick=()=>move(1);
+$('back').onclick=()=>move(-1);
+$('restart').onclick=()=>{pause();index=0;previousView=-1;render(false);};
+$('play').onclick=()=>{if(timer){pause();return;}if(index===sequence.length-1){index=0;render(false);} $('play').textContent='Pausar';schedule();};
+$('chapter').onchange=()=>{pause();index=sequence.findIndex(f=>f.group===Number($('chapter').value));render(false);};
+document.addEventListener('keydown',e=>{
+  if(e.target.closest('button,select,summary'))return;
+  if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();move(e.key==='ArrowRight'?1:-1);}
+});
+render(false);
+</script>
+</html>

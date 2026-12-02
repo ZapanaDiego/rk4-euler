@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RK4 desde cero · Una ecuación paso a paso</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#eef0ed;color:#172022;font:16px/1.5 system-ui,sans-serif}
+main{max-width:1160px;margin:auto;padding:clamp(12px,3vw,32px)}
+h1,p{margin:.4rem 0} h1{font:clamp(2rem,5vw,3.6rem) Georgia,serif}
+nav{display:flex;gap:.55rem;flex-wrap:wrap;align-items:center;margin:1rem 0}
+button,select{font:inherit;padding:.55rem .75rem;background:white;color:#15262b;border:1px solid #8b999c;border-radius:.45rem}
+button{cursor:pointer}button:disabled{opacity:.45;cursor:default}
+#play{background:#172878;color:white}
+.stage{background:#080d17;color:#f4f7ff;border-radius:.8rem;padding:clamp(14px,3vw,32px);min-width:0}
+.stage h2{font:1.2rem system-ui;margin:0;color:#c7d6ed}
+.board{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:1rem}
+#plot{width:100%;display:block}
+.formula{font:clamp(1.35rem,3.1vw,2.5rem)/1.45 Georgia,serif;text-align:center;min-height:5.6em;display:grid;align-content:center}
+#expression{display:flex;justify-content:center;flex-wrap:wrap;gap:.10em .09em}
+.token{display:inline-block}.value{color:#9de8aa}.step-size{color:#ffe09a}.slope{color:#81dbff}
+#previous{font-size:.56em;color:#b1bed1;margin-bottom:1em}
+#note{border-top:1px solid #344258;padding-top:.8rem;min-height:4rem}
+#counter{color:#465759}details{padding:1rem;background:#fff;border-radius:.6rem}
+@media(max-width:760px){.board{grid-template-columns:1fr}#plot{max-height:260px}.formula{min-height:4em}}
+
+.site-nav{display:flex;flex-wrap:wrap;align-items:center;gap:.45rem;margin:0 0 1.25rem;padding:0 0 .85rem;border-bottom:1px solid #aab9b6;font:600 .9rem/1.35 system-ui,sans-serif}
+.site-nav a{display:block;padding:.55rem .75rem;border-radius:.45rem;color:#122891;text-decoration:none}
+.site-nav a:hover{background:#e0e6f6;text-decoration:underline}
+.site-nav a[aria-current="page"]{background:#122891;color:#fff}
+.site-nav a:focus-visible{outline:2px solid #122891;outline-offset:2px}
+</style>
+<main>
+<nav class="site-nav" aria-label="Navegación del sitio">
+  <a href="./index.html">Inicio</a>
+  <a href="./rk4-desde-cero.html" aria-current="page">RK4 desde cero</a>
+  <a href="./rk4.html">Caída con RK4</a>
+  <a href="./euler-caida.html">Caída con Euler</a>
+</nav>
+
+<header><h1>RK4 desde cero</h1><p>Si la pendiente es igual al valor de la función y empezamos en y(0) = 1, ¿cuánto vale y(0,2)?</p></header>
+<nav aria-label="Controles de la lección">
+<label>Capítulo <select id="chapter"></select></label>
+<button id="back">← Anterior</button><button id="play">Reproducir</button><button id="next">Siguiente →</button>
+<button id="restart">Reiniciar</button><span id="counter"></span>
+</nav>
+<section class="stage">
+<h2 id="heading"></h2>
+<div class="board">
+<div class="formula"><div id="previous" aria-hidden="true"></div><div id="expression" aria-live="polite"></div></div>
+<svg id="plot" viewBox="0 0 470 300" role="img" aria-label="Gráfica de la operación actual">
+<defs><pattern id="grid" width="35" height="30" patternUnits="userSpaceOnUse"><path d="M35 0H0V30" fill="none" stroke="#233148"/></pattern></defs>
+<rect width="470" height="300" fill="url(#grid)"/><g id="drawing"></g>
+</svg>
+</div>
+<p id="note"></p>
+</section>
+<details><summary>Ver la respuesta y la receta general</summary>
+<p><strong>y(0,2) ≈ 1,2214</strong> con un paso de tamaño 0,2. La solución exacta del ejemplo es e<sup>0,2</sup> ≈ 1,221402758. El error absoluto es aproximadamente 0,000002758.</p>
+<p>Para y′ = f(x,y), calcula k₁ = f(x,y), k₂ = f(x+h/2,y+hk₁/2), k₃ = f(x+h/2,y+hk₂/2) y k₄ = f(x+h,y+hk₃). Luego suma a y el incremento h(k₁+2k₂+2k₃+k₄)/6. Para continuar, usa el nuevo par (x+h, y siguiente).</p>
+</details>
+</main>
+<script>
+const slides = [];
+function chapter(title){ slides.push({title, frames:[]}); }
+function frame(formula,note,view){ slides.at(-1).frames.push({formula,note,view}); }
+
+chapter('1. De secante a tangente');
+frame('g(x) = x²','Primero veremos qué mide una derivada. En esta curva tomamos el punto (1,1) y otro punto a una distancia Δx.',0);
+frame('pendiente = Δy / Δx','La secante pasa por los dos puntos. Su pendiente es el cambio vertical dividido por el cambio horizontal.',0);
+frame('g′(1) = lim[Δx→0] [(1+Δx)² − 1] / Δx','Acercamos el segundo punto sin usar Δx = 0 en el cociente. La recta gira hacia la tangente.',1);
+frame('[(1+Δx)² − 1] / Δx = [2Δx + Δx²] / Δx','Desarrollamos el cuadrado: 1 + 2Δx + Δx². Después restamos 1.',1);
+frame('[2Δx + Δx²] / Δx = Δx(2 + Δx) / Δx','Ambos términos del numerador contienen Δx. Lo sacamos como factor común.',1);
+frame('Δx(2 + Δx) / Δx = 2 + Δx','Cancelamos el factor Δx, que todavía es distinto de cero. Tomaremos el límite después.',1);
+frame('g′(1) = lim[Δx→0] (2 + Δx) = 2','Al tomar el límite, Δx tiende a cero. La tangente tiene pendiente 2 y su recta es y = 1 + 2(x − 1).',2);
+
+chapter('2. Datos del ejercicio');
+frame('y′ = f(x,y) = y','Cambiamos al ejercicio. La ecuación entrega directamente la pendiente en cada punto: basta leer su coordenada y.',3);
+frame('x₀ = 0 · y₀ = 1 · h = 0,2','El punto inicial viene de y(0)=1. Elegimos h como la distancia horizontal que queremos recorrer en un paso.',3);
+frame('x₁ = x₀ + h = 0 + 0,2 = 0,2','Conocemos la nueva coordenada horizontal. RK4 nos ayudará a estimar la altura correspondiente.',3);
+frame('h/2 = 0,2 / 2 = 0,1','Usaremos este medio paso para hacer dos estimaciones de pendiente en x = 0,1.',3);
+
+const stages=[
+ ['k₁','f(x₀,y₀)','f(0; 1)','1','0','1','Empezamos en el punto que nos da el ejercicio.'],
+ ['k₂','f(x₀+h/2,y₀+(h/2)k₁)','f(0+0,1; 1+0,1×1)','1,1','0,1','1 + 0,1 × 1 = 1,1','Estimamos el punto medio avanzando con la pendiente k₁.'],
+ ['k₃','f(x₀+h/2,y₀+(h/2)k₂)','f(0+0,1; 1+0,1×1,1)','1,11','0,1','1 + 0,1 × 1,1 = 1,11','Volvemos a estimar el punto medio desde el inicio, esta vez con k₂.'],
+ ['k₄','f(x₀+h,y₀+hk₃)','f(0+0,2; 1+0,2×1,11)','1,222','0,2','1 + 0,2 × 1,11 = 1,222','Estimamos el punto al final del intervalo usando k₃ durante todo el paso.']
+];
+stages.forEach(([k,rule,substitution,value,x,y,intuition],i)=>{
+  chapter((i+3)+'. Pendiente '+k);
+  frame(k+' = '+rule,intuition,4+i);
+  frame(k+' = '+substitution,'Colocamos en la fórmula los datos del ejercicio y la pendiente que conocemos.',4+i);
+  if(i>0){
+    const deltaX=i===3?'0,2':'0,1';
+    frame('x de prueba = 0 + '+deltaX+' = '+x,'Sumamos a la coordenada horizontal inicial un medio paso para k₂ y k₃, o un paso completo para k₄.',4+i);
+    frame('y de prueba = '+y,'Multiplicamos el avance horizontal por la pendiente anterior y sumamos ese aumento a la altura inicial.',4+i);
+  }
+  frame('(x de prueba; y de prueba) = ('+x+'; '+value+')','Reunimos las dos coordenadas del punto donde evaluaremos la pendiente.',4+i);
+  frame(k+' = f('+x+'; '+value+') = '+value,'La regla f(x,y)=y devuelve la segunda coordenada. Esa es la pendiente de esta etapa.',4+i);
+});
+chapter('7. Ponderación y respuesta');
+frame('k̄ = (k₁ + 2k₂ + 2k₃ + k₄) / 6','La fórmula clásica de RK4 da peso doble a las dos pendientes del centro. Los pesos suman seis.',8);
+frame('k̄ = (1 + 2 × 1,1 + 2 × 1,11 + 1,222) / 6','Sustituimos las cuatro pendientes en el mismo orden en que se calcularon.',8);
+frame('k̄ = (1 + 2,2 + 2,22 + 1,222) / 6','Resolvemos las dos multiplicaciones antes de sumar.',8);
+frame('k̄ = 6,642 / 6 = 1,107','Sumamos las cuatro contribuciones y dividimos por seis.',8);
+frame('Δy ≈ h × k̄ = 0,2 × 1,107 = 0,2214','Multiplicamos la pendiente ponderada por el ancho del paso. Obtenemos el aumento estimado de y.',8);
+frame('y₁ ≈ y₀ + Δy = 1 + 0,2214','Sustituimos la altura inicial y el aumento calculado.',8);
+frame('y₁ ≈ 1,2214','Los dos sumandos se juntan. El punto final estimado es (0,2; 1,2214).',9);
+frame('y(0,2) ≈ 1,2214','Para avanzar otro paso, este resultado se convierte en la nueva condición inicial. La curva de referencia es eˣ porque su derivada coincide con ella y e⁰ = 1.',9);
+
+chapter('8. Cómo repetir el método');
+frame('(x₁; y₁) ≈ (0,2; 1,2214)','Empezamos el segundo paso con las dos coordenadas que acabamos de obtener.',10);
+frame('x₂ = x₁ + h = 0,2 + 0,2 = 0,4','El segundo paso tiene el mismo ancho. Ahora queremos aproximar la altura en x = 0,4.',10);
+frame('k₁ = f(0,2; 1,2214) = 1,2214','Volvemos a evaluar la pendiente inicial. En esta ecuación la pendiente siempre es igual a la altura.',10);
+frame('k₂ = 1,2214 + 0,1 × 1,2214 = 1,34354','Calculamos la primera altura de prueba en x = 0,3.',10);
+frame('k₃ = 1,2214 + 0,1 × 1,34354 = 1,355754','Calculamos otra altura de prueba en el mismo punto horizontal.',10);
+frame('k₄ = 1,2214 + 0,2 × 1,355754 = 1,4925508','Estimamos la altura de prueba al final del intervalo.',10);
+frame('y₂ ≈ 1,2214 + 0,2 × (1,2214 + 2 × 1,34354 + 2 × 1,355754 + 1,4925508) / 6','Aplicamos de nuevo los pesos 1, 2, 2 y 1, y sumamos el incremento a la altura inicial de este paso.',10);
+frame('y(0,4) ≈ 1,49181796','Este es el resultado tras dos pasos de RK4. La solución exacta en x = 0,4 es aproximadamente 1,49182470.',11);
+
+const $=id=>document.getElementById(id);
+const sequence=slides.flatMap(({title,frames},group)=>frames.map(f=>({...f,title,group})));
+slides.forEach(({title},i)=>$('chapter').add(new Option(title,i)));
+const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+let index=0,timer=null,raf=0,previousView=-1;
+function graph(view,progress,revealSlope=true,slopeProgress=progress){
+  const basics=view<3;
+  const limiteX=view>=10?.45:.25;
+  const X=x=>55+(basics?x/2.3:x/limiteX)*370;
+  const Y=y=>248-(basics?y/5:(y-.94)/(view>=10?.66:.36))*200;
+  const line=(x1,y1,x2,y2,c,dash='')=>`<line x1="${X(x1)}" y1="${Y(y1)}" x2="${X(x2)}" y2="${Y(y2)}" stroke="${c}" stroke-width="2" stroke-dasharray="${dash}"/>`;
+  const point=(x,y,c)=>`<circle cx="${X(x)}" cy="${Y(y)}" r="5" fill="${c}"/>`;
+  const label=(x,y,t)=>`<text x="${x}" y="${y}" fill="#deebff" font-size="14">${t}</text>`;
+  const curve=Array.from({length:81},(_,i)=>{const x=i/80*(basics?2.2:limiteX);return `${i?'L':'M'}${X(x)} ${Y(basics?x*x:Math.exp(x))}`;}).join(' ');
+  const bottom=basics?0:.94;
+  let markup=line(0,bottom,basics?2.3:limiteX,bottom,'#9cb2d0')+line(0,bottom,0,basics?5:view>=10?1.6:1.3,'#9cb2d0');
+  markup+=`<path d="${curve}" fill="none" stroke="#83b4ff" stroke-width="2.5" ${basics?'':'stroke-dasharray="5 4"'}/>`;
+  markup+=label(430,266,'x')+label(32,45,'y')+label(60,26,basics?'g(x) = x²':'eˣ · curva exacta de referencia');
+  if(basics){
+    const delta=view===0?1:view===2?0:1-.97*progress;
+    const end=1+delta;
+    markup+=line(.52,1-(2+delta)*.48,2,3+delta,'#ffe09a')+point(1,1,'#9de8aa');
+    if(delta>0)markup+=point(end,end*end,'#ffe09a')+line(1,1,end,1,'#9cb2d0','3 4')+line(end,1,end,end*end,'#9cb2d0','3 4');
+    markup+=label(62,280,view===2?'Tangente · pendiente 2':'Secante · Δx = '+delta.toFixed(2).replace('.',','));
+  }else{
+    markup+=point(0,1,'#9de8aa')+label(45,270,'0')+label(X(.1)-12,270,'0,1')+label(X(.2)-12,270,'0,2');
+    if(view>=4&&view<=7){
+      const i=view-4;
+      const [x,y,k]=[[0,1,1],[.1,1.1,1.1],[.1,1.11,1.11],[.2,1.222,1.222]][i];
+      const recorrido=x*progress;
+      const altura=1+(y-1)*progress;
+      if(i>0){
+        markup+=line(0,1,recorrido,altura,'#9de8aa');
+        markup+=line(recorrido,bottom,recorrido,altura,'#9cb2d0','3 4');
+      }
+      markup+=point(recorrido,altura,'#ffe09a');
+      const longitud=.033*slopeProgress;
+      if(revealSlope) markup+=line(recorrido,altura,recorrido+longitud,altura+k*longitud,'#ffe09a');
+      markup+=label(64,290,revealSlope?'Amarillo · pendiente '+['k₁','k₂','k₃','k₄'][i]:i===0?'Punto inicial (0; 1)':'Verde · avance hasta el punto de prueba');
+    }
+    if(view>=8&&view<=9){
+      const x=.2*progress,y=1+1.107*x;
+      markup+=line(0,1,x,y,'#9de8aa')+point(x,y,'#9de8aa');
+      markup+=label(65,290,'Verde · avance con pendiente ponderada 1,107');
+    }
+    if(view>=10){
+      markup+=point(.2,1.2214,'#ffe09a')+label(X(.4)-12,270,'0,4');
+      if(view===11){
+        const x=.2+.2*progress;
+        const y=1.2214+(1.49181796-1.2214)*progress;
+        markup+=line(.2,1.2214,x,y,'#9de8aa')+point(x,y,'#9de8aa');
+      }
+      markup+=label(64,290,view===10?'El resultado anterior inicia el segundo paso':'Verde · segundo paso completado');
+    }
+  }
+  $('drawing').innerHTML=markup;
+}
+// Los operandos conservan su posición de partida antes de converger.
+const fusiones = [
+  {desde:'1 + 2,2 + 2,22 + 1,222', hasta:'6,642', operandos:['1','2,2','2,22','1,222']},
+  {desde:'0,2214', hasta:'1,2214', operandos:['1','0,2214']}
+];
+function transform(formula, showPrevious){
+  const container=$('expression');
+  const old=Array.from(container.children).map(el=>({text:el.textContent,rect:el.getBoundingClientRect()}));
+  $('previous').textContent=showPrevious ? (sequence[index-1]?.group===sequence[index].group ? sequence[index-1].formula : '') : '';
+  const origin=container.getBoundingClientRect();
+  container.replaceChildren();
+  const words = formula.match(/\d+(?:,\d+)?|[a-zA-ZΔ][′̄₀₁₂₃₄]?|[^\s]/gu);
+  for(const word of words){
+    const el=document.createElement('span');
+    el.className='token '+(/^k/.test(word)?'slope':/^h/.test(word)?'step-size':/\d/.test(word)?'value':'');
+    el.textContent=word;
+    container.append(el);
+  }
+  if(reduce.matches) return;
+  const fuente = sequence[index-1]?.formula ?? '';
+  const fusion = showPrevious && formula !== fuente && fusiones.find(item =>
+    fuente.includes(item.desde) && formula.includes(item.hasta) &&
+    item.operandos.every(number => old.some(token => token.text === number))
+  );
+  const destino = fusion && Array.from(container.children).find(el=>el.textContent===fusion.hasta);
+  if(destino){
+    const target=destino.getBoundingClientRect();
+    for(const token of old.filter(item=>fusion.operandos.includes(item.text))){
+      const ghost=document.createElement('span');
+      ghost.className='token value';
+      ghost.textContent=token.text;
+      ghost.setAttribute('aria-hidden','true');
+      Object.assign(ghost.style,{position:'fixed',left:token.rect.x+'px',top:token.rect.y+'px',font:getComputedStyle(destino).font,pointerEvents:'none',zIndex:2});
+      document.body.append(ghost);
+      const dx=target.x-token.rect.x,dy=target.y-token.rect.y;
+      ghost.animate([{transform:'translate(0,0)',opacity:1},{transform:`translate(${dx}px,${dy}px) scale(.35)`,opacity:0}],{duration:580,easing:'ease-in'}).onfinish=()=>ghost.remove();
+    }
+    destino.animate([{opacity:0,transform:'scale(.7)'},{opacity:1,transform:'scale(1)'}],{delay:480,duration:280,fill:'backwards'});
+  }
+  for(const el of container.children){
+    if(el===destino) continue;
+    const match=old.findIndex(t=>t.text===el.textContent);
+    const from=match>=0?old.splice(match,1)[0].rect:null;
+    const to=el.getBoundingClientRect();
+    el.animate(from?
+      [{transform:`translate(${from.x-to.x}px,${from.y-to.y}px)`},{transform:'none'}]:
+      [{transform:`translate(${origin.x+origin.width/2-to.x-to.width/2}px,12px) scale(.58)`,opacity:0},{transform:'none',opacity:1}],
+      {duration:650,easing:'cubic-bezier(.2,.8,.2,1)'});
+  }
+}
+function render(showPrevious=true){
+  const current=sequence[index];
+  $('heading').textContent=current.title;
+  $('note').textContent=current.note;
+  $('chapter').value=current.group;
+  $('counter').textContent=`Paso ${index+1} de ${sequence.length}`;
+  $('back').disabled=index===0;
+  $('next').disabled=index===sequence.length-1;
+  transform(current.formula,showPrevious);
+  const isStage = current.view>=4 && current.view<=7;
+  const revealSlope = !isStage || sequence[index+1]?.group!==current.group;
+  const mode = current.view*2+Number(revealSlope);
+  if(mode===previousView) return;
+  const sameView = Math.floor(previousView/2)===current.view;
+  previousView=mode;
+  cancelAnimationFrame(raf);
+  if(reduce.matches){graph(current.view,1,revealSlope);return;}
+  const start=performance.now();
+  function draw(now){
+    const t=Math.min(1,(now-start)/900);
+    const progress=1-(1-t)**3;
+    graph(current.view,sameView?1:progress,revealSlope,progress);
+    if(t<1)raf=requestAnimationFrame(draw);
+  }
+  raf=requestAnimationFrame(draw);
+}
+function pause(){clearTimeout(timer);timer=null;$('play').textContent='Reproducir';}
+function schedule(){
+  if(index===sequence.length-1){pause();return;}
+  timer=setTimeout(()=>{index++;render();schedule();},Math.max(3700,sequence[index].note.length*36));
+}
+function move(delta){pause();index=Math.max(0,Math.min(sequence.length-1,index+delta));render();}
+$('next').onclick=()=>move(1);
+$('back').onclick=()=>move(-1);
+$('restart').onclick=()=>{pause();index=0;previousView=-1;render(false);};
+$('play').onclick=()=>{if(timer){pause();return;}if(index===sequence.length-1){index=0;render(false);} $('play').textContent='Pausar';schedule();};
+$('chapter').onchange=()=>{pause();index=sequence.findIndex(f=>f.group===Number($('chapter').value));render(false);};
+document.addEventListener('keydown',e=>{
+  if(e.target.closest('button,select,summary'))return;
+  if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();move(e.key==='ArrowRight'?1:-1);}
+});
+render(false);
+</script>
+</html>
